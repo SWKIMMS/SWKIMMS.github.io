@@ -98,6 +98,12 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
 
   const P = new Float32Array(N * 3), V = new Float32Array(N * 3), SC = new Float32Array(N * 3).fill(0.001);
   const SPF = new Float32Array(N).fill(1); // how much each cube tumbles: none in the lattice and the pin field
+  // transitions blend two formations per cube; interaction lives in a separate spring offset
+  const O = new Float32Array(N * 3); // offset from the formation (pointer, supernova); V is its velocity
+  const B = new Float32Array(N * 3); // the formation position this frame, before the offset
+  const S = new Float32Array(N * 9); // a captured state (pos, scale, colour) when a move starts mid-move
+  const toF = new Int8Array(N), ts = new Float32Array(N), dur = new Float32Array(N).fill(2);
+  const fa = new Float32Array(9), fb = new Float32Array(9);
   const seed = new Float32Array(N), size = new Float32Array(N), spin = new Float32Array(N), AX = new Float32Array(N * 3);
   const start = new Float32Array(N * 3);
   // galaxy
@@ -211,14 +217,17 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
   });
 
   // ---------------------------------------------------------------- state
-  let chapter = 0, prevChapter = -1, changeAt = 0;
-  const switchAt = new Float32Array(N);
+  let chapter = 0;
   const fromF = new Int8Array(N).fill(-1);
-  for (let i = 0; i < N; i++) switchAt[i] = 0.25 + Math.pow(seed[i], 0.8) * 2.1;
+  for (let i = 0; i < N; i++) { ts[i] = 0.3 + Math.pow(seed[i], 0.8) * 1.5; dur[i] = 2.2; }
+  const wch = [1, 0, 0, 0]; // smoothed chapter weights, so the grid and lights never jump
+  const ORBIT = 0.15;
   const ripples: { x: number; z: number; t0: number; a: number }[] = [];
   const pointer = { x: 0, z: 0, on: 0, last: -99, ndcX: 0, ndcY: 0 };
   let lastPulse = 0, lastShuffle = 0, lastRain = 0, lastPointerRipple = 0, flash = 0;
   const camState = { r: 30, el: 0.5, az: 0.6, ly: 0.6 };
+  const camTween = { from: { r: 30, el: 0.5, ly: 0.6 }, to: 0, t0: 0, dur: 3.2 };
+  const par = { x: 0, y: 0 };
   const CAM = [
     { r: 17, el: 0.8, ly: 1.1 },
     { r: 14, el: 0.45, ly: 1.45 },
@@ -268,7 +277,7 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
         tmpC.copy(MINT_HI).multiplyScalar(0.85 + seed[i] * 0.8);
       } else {
         const r = gR[i];
-        const a = gA[i] + (t * 0.32) / (0.35 + r * 0.32);
+        const a = gA[i] + (t * 0.24) / (0.35 + r * 0.32);
         out[0] = Math.cos(a) * r; out[1] = gY[i]; out[2] = Math.sin(a) * r;
         out[3] = out[4] = out[5] = s;
         const u = Math.min(1, r / 6.5);
@@ -313,7 +322,7 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
         tmpC.copy(DIM);
       }
     } else {
-      const th = t * 0.2;
+      const th = t * ORBIT;
       const cx = Math.cos(th) * 2.5, cz = Math.sin(th) * 2.5, cy = Math.sin(th * 0.7) * 0.3;
       const g = bGroup[i];
       if (g < 2) {
@@ -343,8 +352,8 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
     for (let i = 0; i < N; i++) {
       const dx = P[i * 3] - x, dy = P[i * 3 + 1] - y, dz = P[i * 3 + 2] - z;
       const d = Math.hypot(dx, dy, dz) + 0.05;
-      const imp = power * Math.exp(-d * 0.65);
-      V[i * 3] += (dx / d) * imp; V[i * 3 + 1] += (dy / d) * imp * 0.6 + imp * 0.15; V[i * 3 + 2] += (dz / d) * imp;
+      const imp = power * Math.exp(-d * 0.7);
+      V[i * 3] += (dx / d) * imp; V[i * 3 + 1] += (dy / d) * imp * 0.5 + imp * 0.1; V[i * 3 + 2] += (dz / d) * imp;
     }
     const ring = rings.reduce((a, b) => (a.t0 < b.t0 ? a : b));
     Object.assign(ring, { t0: clockT, x, z, y: chapter === 2 ? -0.7 : GY + 0.02, power });
@@ -352,20 +361,31 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
     flash = Math.min(1.6, flash + power * 0.06);
   }
 
+  // start a move for cube i towards formation f, from wherever it is now
+  function capture(i: number) {
+    const j = i * 3, k = i * 9;
+    S[k] = B[j]; S[k + 1] = B[j + 1]; S[k + 2] = B[j + 2];
+    S[k + 3] = SC[j]; S[k + 4] = SC[j + 1]; S[k + 5] = SC[j + 2];
+    S[k + 6] = COL[j]; S[k + 7] = COL[j + 1]; S[k + 8] = COL[j + 2];
+    fromF[i] = -2;
+  }
+
   function setChapter(c: number) {
     if (c === chapter) return;
-    prevChapter = chapter;
     chapter = c;
-    changeAt = clockT;
+    const now = clockT;
     let maxD = 0.001;
     const d = new Float32Array(N);
-    for (let i = 0; i < N; i++) { d[i] = Math.hypot(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (d[i] > maxD) maxD = d[i]; }
+    for (let i = 0; i < N; i++) { d[i] = Math.hypot(B[i * 3], B[i * 3 + 1], B[i * 3 + 2]); if (d[i] > maxD) maxD = d[i]; }
     for (let i = 0; i < N; i++) {
-      // the formation re-assembles from the centre outwards, with a little scatter
-      fromF[i] = prevChapter;
-      switchAt[i] = changeAt + (d[i] / maxD) * 0.8 + seed[i] * 0.35;
-      V[i * 3 + 1] += (seed[i] - 0.5) * 0.8;
+      // a finished cube leaves from its live formation; one still travelling leaves from where it is
+      if (now >= ts[i] + dur[i]) fromF[i] = toF[i]; else capture(i);
+      toF[i] = c;
+      ts[i] = now + (d[i] / maxD) * 0.65 + seed[i] * 0.12; // a clean wave from the centre outwards
+      dur[i] = 1.6;
     }
+    camTween.from = { r: camState.r, el: camState.el, ly: camState.ly };
+    camTween.to = c; camTween.t0 = now; camTween.dur = 2.2;
     if (reduce) render(0);
   }
 
@@ -373,35 +393,50 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
   let clockT = 0, last = 0, running = false, visible = true, readyFired = false;
   let fpsAcc = 0, fpsN = 0, fpsT = 0;
 
+  const inOut = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+  const outCubic = (u: number) => 1 - Math.pow(1 - u, 3);
+
   function step(dt: number) {
     const t = clockT;
     const pointerOn = pointer.on > 0.01 && chapter !== 2;
-    // the opening glides in and settles (nearly critical damping); later moves keep a little spring
-    const opening = t < 4.2;
-    const K = opening ? 11 : 26, D = opening ? 6.2 : 7.4;
-    const e = 1 - Math.exp(-dt * 7), ce = 1 - Math.exp(-dt * 4), se = 1 - Math.exp(-dt * 3);
+    const KO = 16, DO = 6.8; // the offset spring: firm, barely overshoots
+    const se = 1 - Math.exp(-dt * 2.5);
     for (let i = 0; i < N; i++) {
-      const f = t >= switchAt[i] ? chapter : fromF[i];
-      target(f, i, t);
-      const j = i * 3;
-      let ax = (out[0] - P[j]) * K - V[j] * D;
-      let ay = (out[1] - P[j + 1]) * K - V[j + 1] * D;
-      let az = (out[2] - P[j + 2]) * K - V[j + 2] * D;
+      const j = i * 3, k = i * 9;
+      const u = Math.min(1, Math.max(0, (t - ts[i]) / dur[i]));
+      // where the cube is going (live formation)
+      target(toF[i], i, t);
+      if (u < 1) {
+        // where it came from: the live old formation, a captured state, or the opening scatter
+        if (fromF[i] === -2) { for (let q = 0; q < 9; q++) fa[q] = S[k + q]; }
+        else { fb.set(out); target(fromF[i], i, t); fa.set(out); out.set(fb); }
+        const e = fromF[i] === -1 ? outCubic(u) : inOut(u);
+        const lift = fromF[i] === -1 ? 0 : Math.sin(Math.PI * u) * (0.25 + seed[i] * 0.35);
+        for (let q = 0; q < 9; q++) out[q] = fa[q] + (out[q] - fa[q]) * e;
+        out[1] += lift;
+      }
+      B[j] = out[0]; B[j + 1] = out[1]; B[j + 2] = out[2];
+      SC[j] = out[3]; SC[j + 1] = out[4]; SC[j + 2] = out[5];
+      COL[j] = out[6]; COL[j + 1] = out[7]; COL[j + 2] = out[8];
+
+      // interaction offset: pointer swirl and supernova push, always pulled home
+      let ax = -O[j] * KO - V[j] * DO, ay = -O[j + 1] * KO - V[j + 1] * DO, az = -O[j + 2] * KO - V[j + 2] * DO;
       if (pointerOn) {
-        const dx = P[j] - pointer.x, dz = P[j + 2] - pointer.z, dy = P[j + 1];
+        const dx = B[j] + O[j] - pointer.x, dz = B[j + 2] + O[j + 2] - pointer.z, dy = B[j + 1];
         const dist = Math.hypot(dx, dz) + 0.08;
         if (dist < 2.4 && Math.abs(dy) < 2.5) {
           const fall = (1 - dist / 2.4) * pointer.on;
-          const pull = 46 * fall * fall, swirl = 34 * fall;
+          const pull = 26 * fall * fall, swirl = 20 * fall;
           ax += (-dx / dist) * pull - (dz / dist) * swirl;
           az += (-dz / dist) * pull + (dx / dist) * swirl;
-          ay += -dy * pull * 0.4;
+          ay += -dy * pull * 0.3;
         }
       }
       V[j] += ax * dt; V[j + 1] += ay * dt; V[j + 2] += az * dt;
-      P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
-      SC[j] += (out[3] - SC[j]) * e; SC[j + 1] += (out[4] - SC[j + 1]) * e; SC[j + 2] += (out[5] - SC[j + 2]) * e;
-      COL[j] += (out[6] - COL[j]) * ce; COL[j + 1] += (out[7] - COL[j + 1]) * ce; COL[j + 2] += (out[8] - COL[j + 2]) * ce;
+      O[j] += V[j] * dt; O[j + 1] += V[j + 1] * dt; O[j + 2] += V[j + 2] * dt;
+      P[j] = B[j] + O[j]; P[j + 1] = B[j + 1] + O[j + 1]; P[j + 2] = B[j + 2] + O[j + 2];
+
+      const f = u < 0.5 ? fromF[i] : toF[i];
       SPF[i] += ((f === 1 || f === 2 ? 0 : 1) - SPF[i]) * se;
       // compose: rotation about the cube's own axis, then scale, then position
       const ang = (t * spin[i] + seed[i] * 6.283) * SPF[i];
@@ -420,35 +455,39 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
     cubes.instanceMatrix.needsUpdate = true;
     colAttr.needsUpdate = true;
 
-    // pin field and lattice keep themselves busy
-    if (chapter === 2 && t - lastRain > 1.1) {
+    // quiet self-motion: gentle rain on the pin field, a few lattice cubes changing places, a rare pulsar
+    if (chapter === 2 && t - lastRain > 2) {
       lastRain = t;
-      ripples.push({ x: (rand() - 0.5) * 9, z: (rand() - 0.5) * 9, t0: t, a: 0.35 + rand() * 0.4 });
+      ripples.push({ x: (rand() - 0.5) * 8, z: (rand() - 0.5) * 8, t0: t, a: 0.25 + rand() * 0.25 });
     }
-    while (ripples.length > 18 || (ripples.length && t - ripples[0].t0 > 5)) ripples.shift();
-    if (chapter === 1 && t - lastShuffle > 3.2) {
+    while (ripples.length > 14 || (ripples.length && t - ripples[0].t0 > 5)) ripples.shift();
+    if (chapter === 1 && t - lastShuffle > 4.5 && t > ts[0] + 2.5) {
       lastShuffle = t;
-      for (let k = 0; k < (small ? 60 : 160); k++) {
+      for (let n = 0; n < (small ? 14 : 36); n++) {
         const a = Math.floor(rand() * N), b = Math.floor(rand() * N);
-        const s = slot[a]; slot[a] = slot[b]; slot[b] = s;
+        if (t < ts[a] + dur[a] || t < ts[b] + dur[b]) continue;
+        capture(a); capture(b);
+        const tmp = slot[a]; slot[a] = slot[b]; slot[b] = tmp;
+        toF[a] = toF[b] = 1;
+        ts[a] = ts[b] = t; dur[a] = dur[b] = 1.6;
       }
     }
-    if (chapter === 0 && built && t - Math.max(lastPulse, pointer.last) > 7.5) {
+    if (chapter === 0 && built && t - Math.max(lastPulse, pointer.last) > 12) {
       lastPulse = t;
-      pulseAt(0, 0, 0, 7);
+      pulseAt(0, 0, 0, 4);
     }
   }
 
   function updateGrid(t: number) {
-    const coreMass = chapter === 0 ? 1.7 : chapter === 3 ? 1.1 : 0.7;
+    const coreMass = wch[0] * 1.7 + wch[1] * 0.7 + wch[2] * 0.7 + wch[3] * 1.1;
     for (let k = 0; k < gridPos.length; k += 3) {
       const x = gridPos[k], z = gridPos[k + 2];
       let y = GY - coreMass * Math.exp(-(x * x + z * z) / 7);
       if (pointer.on > 0.01) y -= 1.15 * pointer.on * Math.exp(-((x - pointer.x) ** 2 + (z - pointer.z) ** 2) / 1.6);
-      if (chapter === 3) {
-        const th = t * 0.2, cx = Math.cos(th) * 2.5, cz = Math.sin(th) * 2.5;
-        y -= 0.6 * Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / 2) + 0.45 * Math.exp(-((x + cx) ** 2 + (z + cz) ** 2) / 1.6);
-        y += coreMass * Math.exp(-(x * x + z * z) / 7);
+      if (wch[3] > 0.01) {
+        const th = t * ORBIT, cx = Math.cos(th) * 2.5, cz = Math.sin(th) * 2.5;
+        y -= wch[3] * (0.6 * Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / 2) + 0.45 * Math.exp(-((x + cx) ** 2 + (z + cz) ** 2) / 1.6));
+        y += wch[3] * coreMass * Math.exp(-(x * x + z * z) / 7);
       }
       for (const r of rings) {
         const tau = t - r.t0;
@@ -485,7 +524,7 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
     }
     tNodes.instanceMatrix.needsUpdate = true;
     const goal = TESS[chapter];
-    const e = 1 - Math.exp(-dt * 2.2);
+    const e = 1 - Math.exp(-dt * 1.4);
     const opening = built ? 1 : Math.min(1, Math.max(0, (t - 1.6) / 1.2));
     tessState.s += (goal.s * opening - tessState.s) * e;
     tessState.y += (goal.y - tessState.y) * e;
@@ -536,21 +575,26 @@ export function mountCosmos(host: HTMLElement, hooks: CosmosHooks = {}) {
     }
 
     // ground tint per chapter
-    bg.lerp(GROUND[chapter], 1 - Math.exp(-dt * 2));
+    const we = 1 - Math.exp(-dt * 1.3);
+    for (let k = 0; k < 4; k++) wch[k] += ((k === chapter ? 1 : 0) - wch[k]) * we;
+    bg.lerp(GROUND[chapter], we);
     (scene.fog as THREE.FogExp2).color.copy(bg);
-    coreLight.intensity = chapter === 0 ? 9 : chapter === 3 ? 6 : 4;
+    coreLight.intensity = wch[0] * 9 + wch[3] * 6 + (wch[1] + wch[2]) * 4;
 
-    // camera: chapter pose, slow drift, a little parallax
-    const goal = CAM[chapter];
+    // camera: one eased move per chapter (same curve as the cubes), a slow drift, soft parallax
+    const goal = CAM[camTween.to];
     const aspect = camera.aspect;
     const tallBoost = aspect < 1 ? Math.pow(1.15 / aspect, 0.6) : 1;
-    const ce = 1 - Math.exp(-dt * (built ? 1.4 : 0.9));
-    camState.r += (goal.r * tallBoost - camState.r) * ce;
-    camState.el += (goal.el + pointer.ndcY * 0.06 - camState.el) * ce;
-    camState.ly += (goal.ly - camState.ly) * ce;
-    camState.az = 0.6 + t * 0.035 + pointer.ndcX * 0.12;
-    const r = camState.r;
-    camera.position.set(Math.sin(camState.az) * Math.cos(camState.el) * r, Math.sin(camState.el) * r + camState.ly, Math.cos(camState.az) * Math.cos(camState.el) * r);
+    const cu = Math.min(1, (t - camTween.t0) / camTween.dur);
+    const ce = camTween.t0 === 0 ? outCubic(cu) : inOut(cu);
+    camState.r = camTween.from.r + (goal.r * tallBoost - camTween.from.r) * ce;
+    camState.el = camTween.from.el + (goal.el - camTween.from.el) * ce;
+    camState.ly = camTween.from.ly + (goal.ly - camTween.from.ly) * ce;
+    const pe = 1 - Math.exp(-dt * 1.5);
+    par.x += (pointer.ndcX - par.x) * pe; par.y += (pointer.ndcY - par.y) * pe;
+    camState.az = 0.6 + t * 0.02 + par.x * 0.07;
+    const r = camState.r, el = camState.el + par.y * 0.035;
+    camera.position.set(Math.sin(camState.az) * Math.cos(el) * r, Math.sin(el) * r + camState.ly, Math.cos(camState.az) * Math.cos(el) * r);
     camera.lookAt(0, camState.ly - (aspect < 1 ? 0.9 : 0.25), 0);
 
     stars.rotation.y = t * 0.006;

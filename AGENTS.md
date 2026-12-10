@@ -29,9 +29,14 @@ text, mint `#7df9b8` as the main accent, amber `#ffb86b` and sky `#6cb6ff` as su
   Never invent credentials, papers or jobs.
 - `src/pages/index.astro`, `src/styles/global.css`, `src/scripts/page.ts` (fitting, assembly,
   chapters, entrances, index, filter, clocks; lazy-loads `cosmos.ts`).
-- `src/scripts/cosmos.ts`: `target()` defines each formation; springs are near-critical during the
-  opening (`K 11 / D 6.2`) and a little bouncier afterwards (`K 26 / D 7.4`). `CAM` and `TESS` set
-  the camera and tesseract per chapter. Phones get 2,400 cubes, desktops 6,000.
+- `src/scripts/cosmos.ts`: `target()` defines each formation. A chapter change blends every cube
+  from its old (live) formation to the new one with one ease-in-out curve over 1.6 s, swept from the
+  centre outwards over ~0.65 s, with a small arc; a move interrupted mid-way restarts from where the
+  cube is (`capture`). Pointer and supernova only push a separate spring offset (`O`, `V`), so they
+  never disturb a transition. The camera tweens on the same curve (`camTween`); grid wells, lights
+  and ground follow smoothed chapter weights (`wch`). `page.ts` commits a chapter only after the
+  scroll rests in it for 180 ms, and captions hand over old-out-then-new-in. Phones get 2,400 cubes,
+  desktops 6,000.
 - `public/images/cosmos-poster.jpg`: fallback when WebGL is missing. `public/work/`: screenshots.
 
 ## Checks

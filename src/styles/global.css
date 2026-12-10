@@ -77,6 +77,8 @@
 .hero { position: relative; height: calc(var(--n) * 100svh); background: var(--bg); }
 .hero-pin { position: sticky; top: 0; height: 100svh; overflow: hidden; }
 .stage { position: absolute; inset: 0; z-index: 1; }
+/* a soft shade under the caption and the readout keeps them legible over the cubes */
+.hero-pin::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 44%; z-index: 3; pointer-events: none; background: linear-gradient(to top, rgba(11, 14, 18, 0.86), rgba(11, 14, 18, 0.45) 45%, rgba(11, 14, 18, 0)); }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; }
 .stage .poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
 .no-gl .poster { display: block; }
@@ -96,8 +98,9 @@
 
 .cap { position: absolute; z-index: 4; left: var(--m); bottom: 32px; width: min(440px, 36vw); display: grid; }
 .cap, .hud { text-shadow: 0 0 14px var(--bg), 0 0 3px var(--bg); } /* taste-skill-ignore: legibility over the moving cubes */
-.cap > * { grid-area: 1 / 1; align-self: end; opacity: 0; visibility: hidden; translate: 0 18px; transition: opacity 0.5s, translate 0.7s var(--ease-out), visibility 0s linear 0.5s; pointer-events: none; }
-.cap > .is-on { opacity: 1; visibility: visible; translate: 0 0; pointer-events: auto; transition-delay: 0s; }
+/* captions hand over in turn: the old one leaves first, then the new one rises in */
+.cap > * { grid-area: 1 / 1; align-self: end; opacity: 0; visibility: hidden; translate: 0 12px; transition: opacity 0.28s ease-in, translate 0.28s ease-in, visibility 0s linear 0.28s; pointer-events: none; }
+.cap > .is-on { opacity: 1; visibility: visible; translate: 0 0; pointer-events: auto; transition: opacity 0.6s var(--ease-out) 0.3s, translate 0.8s var(--ease-out) 0.3s, visibility 0s 0s; }
 .cap h2 { font-family: var(--display); font-weight: 700; text-transform: uppercase; font-size: clamp(1.8rem, 1.2rem + 1.6vw, 2.6rem); line-height: 0.95; margin-bottom: 12px; color: var(--mint); }
 .cap p { font-size: var(--step-body); line-height: 1.55; color: var(--ink); }
 .cap .c0 p { font-size: var(--step-lead); line-height: 1.4; margin-bottom: 22px; }

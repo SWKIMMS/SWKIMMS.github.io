@@ -52,11 +52,19 @@ function chapters() {
     cur = i;
     listeners.forEach((fn) => fn(i));
   };
+  // commit a chapter once the scroll has rested in it for a moment, so a fast scroll does not
+  // start a chain of half-finished transitions
+  let pending = -1, timer = 0;
   const tick = () => {
     const r = hero.getBoundingClientRect();
     const total = hero.offsetHeight - innerHeight;
     const p = Math.min(0.9999, Math.max(0, -r.top / Math.max(1, total)));
-    set(Math.min(n - 1, Math.floor(p * n)));
+    const want = Math.min(n - 1, Math.floor(p * n));
+    if (want === cur) { pending = -1; clearTimeout(timer); return; }
+    if (want === pending) return;
+    pending = want;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => { pending = -1; set(want); }, 180);
   };
   let queued = false;
   addEventListener('scroll', () => {
