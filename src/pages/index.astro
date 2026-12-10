@@ -1,0 +1,180 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { profile, chapters, projects, logbook } from '../data/portfolio';
+
+const letters = (s: string) => [...s.toUpperCase()];
+const kinds = (['Built', 'Tried', 'Talk', 'Read'] as const).filter((k) => logbook.some((e) => e.kind === k));
+const entries = [...logbook].sort((a, b) => (a.sort < b.sort ? 1 : -1));
+const hello = profile.email ? `mailto:${profile.email}?subject=Hello%20Minseok` : profile.github;
+const firstProject = projects[0];
+const year = new Date().getFullYear();
+const pad = (n: number) => String(n).padStart(2, '0');
+// the stack as a small keyboard: robotics and ML first, lit in mint
+const STACK = [['PyTorch', 'Hugging Face', 'ROS 2', 'Linux'], ['Python', 'TypeScript', 'JavaScript'], ['React', 'Next.js', 'Node.js', 'Figma']];
+---
+
+<Layout>
+  <main>
+    <section class="hero" data-ch="0" style={`--n:${chapters.length}`} data-formations={JSON.stringify(chapters.map((c) => c.formation))} aria-label="Introduction">
+      <div class="hero-pin">
+        <div class="stage" data-cosmos>
+          <canvas aria-hidden="true"></canvas>
+          <img class="poster" src="/images/cosmos-poster.jpg" alt="A spiral galaxy built from thousands of small mint and blue cubes above a curved grid." width="1600" height="1000" />
+        </div>
+
+        <header class="nav">
+          <a class="mark" href="#top" id="top" style="--i:0">SWKIMMS <span class="soft">·</span> MINSS</a>
+          <nav aria-label="Sections">
+            <ul>
+              <li style="--i:1"><a href="#about">About</a></li>
+              <li style="--i:2"><a href="#projects">Projects</a></li>
+              <li style="--i:3"><a href="#logbook">Logbook</a></li>
+              <li style="--i:4"><a href="#contact">Contact</a></li>
+            </ul>
+          </nav>
+        </header>
+
+        <h1 class="name d monument" aria-label={profile.name}>
+          <span class="word" data-fit>
+            {letters(profile.name).map((c, i) =>
+              c === ' ' ? <span class="L sp" aria-hidden="true">&nbsp;</span>
+                : <span class="L" data-l={c} style={`--i:${i}`} aria-hidden="true"><span class="Lm">{c}</span></span>)}
+            <span class="L dot" data-l="." style={`--i:${profile.name.length}`} aria-hidden="true"><span class="Lm">.</span></span>
+          </span>
+        </h1>
+
+        <div class="cap">
+          <div class="c0 is-on">
+            <p>{profile.line}</p>
+            <a class="btn" href="#projects">See projects <span class="arr" aria-hidden="true">↓</span></a>
+          </div>
+          {chapters.slice(1).map((c, i) => (
+            <div class={`c${i + 1}`}>
+              <h2>{c.title}</h2>
+              <p>{c.text}</p>
+            </div>
+          ))}
+        </div>
+
+        <div class="hud" aria-hidden="true">
+          <p class="hud-top"><span class="live"></span><span class="hud-f">{chapters[0].formation}</span></p>
+          <p><span class="hud-n">6,000</span> cubes · <span class="hud-fps">--</span> fps · Ansan <span class="clock" data-tz={profile.timeZone}>--:--</span></p>
+          <p class="hint">Move to bend spacetime · click for a supernova</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="plate about" id="about">
+      <div class="strip" data-part><span>About</span><span>Stack</span></div>
+      <div class="about-body">
+        <div class="about-lead">
+          <p class="kicker" data-part>Hello, I'm Minseok.</p>
+          <h2 class="t-head d" data-part>I build things<br />people can feel<span class="mint">.</span></h2>
+          <p class="fields" data-part>Computer Science <span class="soft">/</span> <span class="mint">Physical AI × Haptics × HRI</span></p>
+          <p class="statement" data-part>{profile.statement}</p>
+        </div>
+        <div class="keys-wrap" data-part data-from="right">
+          <div class="keys" role="list" aria-label="Stack">
+            {STACK.map((row, r) => (
+              <div class="krow" style={`--r:${r}`}>
+                {row.map((k, j) => <span class={`key${r === 0 ? ' lit' : ''}`} role="listitem" style={`--k:${r * 4 + j}`}>{k}</span>)}
+              </div>
+            ))}
+          </div>
+          <dl class="facts">
+            {profile.facts.filter(([k]) => !/with/.test(k)).map(([k, v]) => (
+              <div><dt>{k}</dt><dd>{v}</dd></div>
+            ))}
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="plate work" id="projects">
+      <div class="strip" data-part><span>Projects</span><span>{pad(projects.length)} entries · ↗ = link</span></div>
+      <div class="work-body">
+        <ul class="names">
+          {projects.map((p, i) => (
+            <li data-part data-from="left">
+              <a class={`pname${i === 0 ? ' is-active' : ''}`} href={p.url ?? '#projects'} data-i={i}
+                {...(p.url ? { target: '_blank', rel: 'noopener' } : { 'aria-disabled': 'true' })}>
+                <img class="m-img" src={p.image} alt={p.alt} width="800" height="500" loading="lazy" style={`object-position:${p.position ?? '50% 50%'}`} />
+                <span class="t-head d">{p.name}{p.url && <span class="mint up">&nbsp;↗</span>}</span>
+                <span class="meta">{p.kind} · {p.year}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div class="preview" data-part data-from="right">
+          <div class="pframe">
+            {projects.map((p, i) => (
+              <img class={i === 0 ? 'is-on' : ''} src={p.image} alt={p.alt} width="800" height="1000" loading="lazy" style={`object-position:${p.position ?? '50% 50%'}`} />
+            ))}
+          </div>
+          <p class="pdesc" aria-live="polite">{firstProject.summary}</p>
+          <a class="plink" href={firstProject.url ?? '#'} target="_blank" rel="noopener" hidden={!firstProject.url}>Open project <span class="arr" aria-hidden="true">↗</span></a>
+          <p class="pnote" hidden={!!firstProject.url}>Built for a live event; the code is private.</p>
+        </div>
+      </div>
+      <script type="application/json" id="projects-data" set:html={JSON.stringify(projects.map(({ summary, url }) => ({ summary, url })))} />
+    </section>
+
+    <section class="plate log" id="logbook">
+      <div class="strip" data-part><span>Logbook</span><span>{pad(entries.length)} entries · newest first</span></div>
+      <div class="log-head">
+        <p data-part>What I built, tried, presented and read. It grows as I go.</p>
+        <div class="filters" role="group" aria-label="Show entries" data-part>
+          <button class="chip" aria-pressed="true" data-k="all">All {entries.length}</button>
+          {kinds.map((k) => <button class={`chip k-${k.toLowerCase()}`} aria-pressed="false" data-k={k}>{k} {entries.filter((e) => e.kind === k).length}</button>)}
+        </div>
+      </div>
+      <ol class="entries">
+        {entries.map((e, i) => (
+          <li data-kind={e.kind} class={`k-${e.kind.toLowerCase()}`} data-part data-from={i % 2 ? 'right' : 'left'}>
+            {e.url
+              ? <a href={e.url} target="_blank" rel="noopener" class="entry-t t-head d">{e.title}</a>
+              : <span class="entry-t t-head d">{e.title}</span>}
+            <p class="entry-f"><b><i class="tag">{e.kind}</i> {e.date}</b><span>{e.note}</span></p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="plate contact" id="contact" aria-label="Contact">
+      <div class="strip" data-part><span>Contact</span><span>Ansan · KST</span></div>
+      <a class="row" href={profile.github} target="_blank" rel="noopener" data-part data-from="left"><span class="d">github.com/{profile.handle}</span><span class="mint" aria-hidden="true">↗</span></a>
+      <p class="row" data-part data-from="right"><span class="d">{profile.city}</span></p>
+      <p class="row" data-part data-from="left"><span class="d"><span class="clock" data-tz={profile.timeZone}>--:--</span> in Ansan right now</span></p>
+      <a class="row hello" href={hello} {...(profile.email ? {} : { target: '_blank', rel: 'noopener' })} data-part data-from="right">
+        <span class="d">Say hello</span>
+        <span class="go-btn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 18 18 6M8 6h10v10" /></svg></span>
+      </a>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-cols">
+      <div><ul><li>{profile.name}</li><li>{profile.role}</li><li>{profile.city}</li></ul></div>
+      <div><ul><li>Sections</li><li><a href="#about">About</a></li><li><a href="#projects">Projects</a></li><li><a href="#logbook">Logbook</a></li><li><a href="#contact">Contact</a></li></ul></div>
+      <div><ul><li>Elsewhere</li><li><a href={profile.github} target="_blank" rel="noopener">GitHub ↗</a></li></ul></div>
+      <div class="colophon"><ul><li>Colophon</li><li>Set in Barlow Condensed and JetBrains Mono. The universe is a few thousand cubes, a grid and a tesseract, drawn live with three.js.</li><li>Project images are screenshots of my own work.</li></ul></div>
+    </div>
+    <p class="eof d">End of file<span class="mint">.</span></p>
+    <div class="word-wrap">
+      <p class="d monument" aria-label={profile.name}>
+        <span class="word" data-fit data-assemble>
+          {letters(profile.name).map((c, i) =>
+            c === ' ' ? <span class="L sp" aria-hidden="true">&nbsp;</span>
+              : <span class="L" data-l={c} style={`--i:${i}`} aria-hidden="true"><span class="Lm">{c}</span></span>)}
+          <span class="L dot" data-l="." style={`--i:${profile.name.length}`} aria-hidden="true"><span class="Lm">.</span></span>
+        </span>
+      </p>
+      <p class="legal">Thanks for visiting · SWKIMMS · {year}</p>
+    </div>
+  </footer>
+
+  <script>
+    import { initPage } from '../scripts/page';
+    initPage();
+  </script>
+</Layout>
